@@ -1,0 +1,122 @@
+name: Charts
+
+# Lints the charts kept in charts/, and publishes each one to GHCR as an OCI
+# artifact: oci://ghcr.io/<owner>/charts/<chart name>.
+#
+# A chart is published once per `version` in its Chart.yaml. A version that
+# already exists is skipped, never replaced, so every change to a chart needs
+# a version bump.
+
+on:
+  pull_request:
+    paths:
+      - "charts/**"
+      - ".github/workflows/charts.yaml"
+  push:
+    branches: [main]
+    paths:
+      - "charts/**"
+      - ".github/workflows/charts.yaml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  HELM_VERSION: v4.3.2
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # the version check below compares with the base branch
+      - uses: azure/setup-helm@v4
+        with:
+          version: ${{ env.HELM_VERSION }}
+
+      - name: Lint each chart
+        run: |
+          failed=0
+          for dir in charts/*/; do
+            echo "::group::$dir"
+            if ! {
+              # Fetch the upstream charts pinned in Chart.lock. Helm needs
+              # their repositories added before it will build from the lock.
+              yq -r '.dependencies[]? | .name + " " + .repository' "$dir/Chart.yaml" |
+                while read -r name repo; do helm repo add --force-update "$name" "$repo" || exit 1; done &&
+              helm dependency build "$dir" &&
+              helm lint "$dir" &&
+              helm template lint-check "$dir" > /dev/null
+            }; then
+              failed=1
+              echo "::error::$dir failed"
+            fi
+            echo "::endgroup::"
+          done
+          exit $failed
+
+      - name: Check that changed charts have a new version
+        if: github.event_name == 'pull_request'
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          registry="oci://ghcr.io/$(echo "$GITHUB_REPOSITORY_OWNER" | tr '[:upper:]' '[:lower:]')/charts"
+          failed=0
+          for dir in charts/*/; do
+            if git diff --quiet "$BASE"...HEAD -- "$dir"; then
+              continue
+            fi
+            name=$(yq '.name' "$dir/Chart.yaml")
+            version=$(yq '.version' "$dir/Chart.yaml")
+            if helm show chart "$registry/$name" --version "$version" > /dev/null 2>&1; then
+              echo "::error file=${dir}Chart.yaml::$name $version is already published. This pull request changes the chart, so bump version in Chart.yaml."
+              failed=1
+            fi
+          done
+          exit $failed
+
+  publish:
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    needs: lint
+    runs-on: ubuntu-latest
+    concurrency:
+      group: charts-publish
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: azure/setup-helm@v4
+        with:
+          version: ${{ env.HELM_VERSION }}
+
+      - name: Log in to GHCR
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          ACTOR: ${{ github.actor }}
+        run: echo "$TOKEN" | helm registry login ghcr.io -u "$ACTOR" --password-stdin
+
+      - name: Publish each new chart version
+        run: |
+          # GHCR paths are lowercase.
+          registry="oci://ghcr.io/$(echo "$GITHUB_REPOSITORY_OWNER" | tr '[:upper:]' '[:lower:]')/charts"
+          for dir in charts/*/; do
+            name=$(yq '.name' "$dir/Chart.yaml")
+            version=$(yq '.version' "$dir/Chart.yaml")
+            if helm show chart "$registry/$name" --version "$version" > /dev/null 2>&1; then
+              echo "::notice::$name $version is already published; nothing pushed. Bump version in Chart.yaml to release chart changes."
+              continue
+            fi
+            yq -r '.dependencies[]? | .name + " " + .repository' "$dir/Chart.yaml" |
+              while read -r depname repo; do helm repo add --force-update "$depname" "$repo"; done
+            helm dependency build "$dir"
+            helm package "$dir" --destination dist
+            helm push "dist/$name-$version.tgz" "$registry"
+          done
