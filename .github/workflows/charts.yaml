@@ -110,9 +110,20 @@ jobs:
           for dir in charts/*/; do
             name=$(yq '.name' "$dir/Chart.yaml")
             version=$(yq '.version' "$dir/Chart.yaml")
-            if helm show chart "$registry/$name" --version "$version" > /dev/null 2>&1; then
+            # Publish only when the registry says the version is missing:
+            # "not found" for a new version of an existing chart, "denied" for
+            # a chart that has never been published. Any other failure (a
+            # network error, a 5xx, a rate limit) stops the job, because
+            # pushing then could replace a version that already exists.
+            if out=$(helm show chart "$registry/$name" --version "$version" 2>&1); then
               echo "::notice::$name $version is already published; nothing pushed. Bump version in Chart.yaml to release chart changes."
               continue
+            elif grep -qiE 'not found|denied' <<< "$out"; then
+              echo "$name $version is not published yet"
+            else
+              echo "::error::could not check whether $name $version is published"
+              echo "$out"
+              exit 1
             fi
             yq -r '.dependencies[]? | .name + " " + .repository' "$dir/Chart.yaml" |
               while read -r depname repo; do helm repo add --force-update "$depname" "$repo"; done
