@@ -1,0 +1,12 @@
+# Where Jaeger's chart is published and where it is deployed.
+
+# The published chart. Its source is in charts/jaeger-v2/ in this repository.
+# Its version is the chartVersion key in each values file.
+chart: oci://ghcr.io/ncatstranslator/charts/jaeger-v2
+
+# The Kubernetes namespace the release is deployed to, at every maturity
+# level. Applications send traces to Jaeger in this namespace.
+namespace: sri
+
+# Jaeger has no images of its own: every image is third-party and pinned by
+# the chart, so there is no images list.
