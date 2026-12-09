@@ -1,12 +1,15 @@
 # One Helm release per directory under apps/, built from that application's
 # app.yaml and its values file for the chosen maturity level.
 #
-#   helmfile -e ci -l name=gandalf template   # render one application
-#   helmfile -e ci -l name=gandalf diff       # what a deploy would change
-#   helmfile -e ci -l name=gandalf apply      # deploy one application
-#   helmfile -e ci list                       # every application at ci
+#   helmfile -e ci -l app=gandalf template   # render one application
+#   helmfile -e ci -l app=gandalf diff       # what a deploy would change
+#   helmfile -e ci -l app=gandalf apply      # deploy one application
+#   helmfile -e ci list                      # every application at ci
 #
-# Without -l name=<app>, a command acts on every application.
+# Without -l app=<app>, a command acts on every application.
+#
+# The release is named by `release` in app.yaml, or after the directory when
+# that is not set. Every release carries its directory name as the `app` label.
 #
 # Adding an application needs no change here.
 
@@ -27,7 +30,9 @@ releases:
 {{- $meta := readFile $metaFile | fromYaml }}
 {{- $valuesFile := printf "apps/%s/values-%s.yaml" $app $.Environment.Name }}
 {{- $values := readFile $valuesFile | fromYaml }}
-  - name: {{ $app }}
+  - name: {{ $meta | get "release" $app }}
+    labels:
+      app: {{ $app }}
     {{- if hasKey $meta "namespace" }}
     namespace: {{ $meta.namespace }}
     {{- end }}

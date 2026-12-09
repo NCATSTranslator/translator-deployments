@@ -11,7 +11,7 @@ section lists them.
 
 ```
 helmfile.yaml.gotmpl           one release per apps/ directory; reads the files below
-apps/<app>/app.yaml            the app's chart, namespace and images
+apps/<app>/app.yaml            the app's chart, release name, namespace and images
 apps/<app>/values-<level>.yaml chartVersion, image tags and environment config
 apps/<app>/README.md           additional deployment instructions for that app
 charts/<chart>/                source of a chart with no repository of its own
@@ -46,8 +46,8 @@ must be set up outside this repository.
   through a pull request to `main`.
 - **Keep an application inside its directory.** Do not add shared files that
   list applications.
-- **Never rename a directory under `apps/`.** Its name is the Helm release
-  name, and a new name is a new release.
+- **Never change a deployed release's name.** It is `release` in `app.yaml`,
+  or the directory name when that is not set. A new name is a new release.
 - **Every change to a chart in `charts/` bumps `version` in its
   `Chart.yaml`.** A published version is never replaced, and a change
   without a bump is not published. Do not pin the new version in a
@@ -64,7 +64,7 @@ pull request, but it cannot tell whether the change does what was intended.
 Charts are public; no login is needed.
 
 ```bash
-helmfile -e ci -l name=gandalf template     # -e is ci, test or prod
+helmfile -e ci -l app=gandalf template     # -e is ci, test or prod; app is the directory name
 ```
 
 Without Helmfile, pass the chart from `app.yaml`, the `chartVersion` and the

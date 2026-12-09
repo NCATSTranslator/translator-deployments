@@ -95,7 +95,7 @@ jobs:
               # The pinned chart renders with the values, and the manifests
               # are valid Kubernetes objects. Custom resources have no bundled
               # schema and are skipped.
-              if helmfile -e "$level" -l "name=$app" template > "rendered/$app-$level.yaml"; then
+              if helmfile -e "$level" -l "app=$app" template > "rendered/$app-$level.yaml"; then
                 kubeconform -strict -ignore-missing-schemas -summary "rendered/$app-$level.yaml" || failed=1
 
                 # Every image listed in app.yaml is used by a container in
@@ -156,7 +156,7 @@ jobs:
                 # render is reported as such, with no diff: otherwise an empty 
                 # base would look the same as a new application.
                 if [ -f .base/helmfile.yaml.gotmpl ] && [ -d ".base/apps/$app" ]; then
-                  if ! (cd .base && helmfile -e "$level" -l "name=$app" template) > "$old" 2> "$err"; then
+                  if ! (cd .base && helmfile -e "$level" -l "app=$app" template) > "$old" 2> "$err"; then
                     echo "**$app / $level**: the base branch did not render, so there is nothing to compare against. Last lines of the error:"
                     echo
                     echo '```'
