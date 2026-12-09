@@ -1,8 +1,8 @@
 # GANDALF
 
-A TRAPI server for fast path finding in large biomedical knowledge graphs. 
-Consisting of a web server, queue workers, a Redis queue between them, 
-and a loader Job that downloads the graph onto a shared volume. 
+A TRAPI server for fast path finding in large biomedical knowledge graphs.
+Consisting of a web server, queue workers, a Redis queue between them,
+and a loader Job that downloads the graph onto a shared volume.
 
 Source and chart: [ranking-agent/gandalf](https://github.com/ranking-agent/gandalf).
 
@@ -18,7 +18,7 @@ then posts no Slack alerts; events still show on `/status`.
   `app.gandalf.loader.sources`.** It must name the directory the graph
   tarball unpacks to, under `sharedData.mountPath`. If it is wrong, the pods
   fail when they open the graph. We plan on changing this for future builds so
-  that this coordination is not necessary. 
+  that this coordination is not necessary.
 - **Worker autoscaling** (`app.gandalf_worker.autoscaling`) needs the KEDA
   operator in the cluster.
 

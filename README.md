@@ -25,7 +25,7 @@ charts/<chart>/            source of a chart that has no repository of its own
 helmfile.yaml.gotmpl       deploys each app from the files above
 ```
 
-Each application has one directory. 
+Each application has one directory.
 
 `app.yaml` says where to pull from and where to deploy to:
 
@@ -38,12 +38,12 @@ images:
     tagPath: .image.gandalf.tag            # the values key holding its tag (default .image.tag)
 ```
 
-The Helm release name for the deployment follows the name of the apps directory 
-by default, or can be overridden by an optional `release` field in `app.yaml`. 
+The Helm release name for the deployment follows the name of the apps directory
+by default, or can be overridden by an optional `release` field in `app.yaml`.
 Do not change a release's name once it is deployed without consulting ITRB and
 completely removing the old release.
 
-Differences across maturity levels are expressed through the values files. 
+Differences across maturity levels are expressed through the values files.
 Each values file says which version runs, and how:
 
 - it pins the chart with a top-level `chartVersion` key;
@@ -80,7 +80,7 @@ helmfile -e ci list                      # every application at ci
 
 Before deploying:
 
-- **Check which cluster you are pointed at.** The commands above act on your 
+- **Check which cluster you are pointed at.** The commands above act on your
   current kubeconfig context, no matter what `-e` is set to. Check it with
   `kubectl config current-context`, or name it with `--kube-context`.
 - **Read the application's README**, `apps/<app>/README.md`, for anything
@@ -112,7 +112,7 @@ Add `--namespace` with the value from `app.yaml` when it has one.
    that bumps `version` in the chart's `Chart.yaml` publishes the chart.
 2. **ci.** A developer opens a pull request here that changes the image tag
    and, if the chart changed, `chartVersion` in `apps/<app>/values-ci.yaml`.
-   Any changes to values corresponding to the new image or chart should be 
+   Any changes to values corresponding to the new image or chart should be
    included in the same PR.
 3. **test, then prod.** A pull request copies the same `chartVersion`,
    image tag, and/or values forward into `values-test.yaml`, and later into

@@ -2,9 +2,9 @@
 
 This repository records what is deployed for each Translator application at
 the ci, test and prod maturity levels. It holds configuration, and the
-charts of the few applications that have no repository of their own. 
-Read [README.md](README.md) first for the layout and the release flow. 
-Parts of the intended design are not built yet; the README's "Not in place yet" 
+charts of the few applications that have no repository of their own.
+Read [README.md](README.md) first for the layout and the release flow.
+Parts of the intended design are not built yet; the README's "Not in place yet"
 section lists them.
 
 ## What is here

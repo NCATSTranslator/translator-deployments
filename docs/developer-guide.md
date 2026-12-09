@@ -8,12 +8,12 @@ In short:
 1. Your application repository publishes a versioned image and a versioned Helm chart.
 2. You add a directory here that says where they are published and which
    versions run at ci, test and prod, with helm values files for each.
-3. From then on, a deployment request is a pull request here that changes the version(s) 
+3. From then on, a deployment request is a pull request here that changes the version(s)
    and/or values.
 
-If we need Helm charts for applications that don't have their own repository, 
-or we don't own/manage the source repository, they can live here. They are still 
-versioned, published, and utilized like the others (ex. Jaeger). For those, skip to 
+If we need Helm charts for applications that don't have their own repository,
+or we don't own/manage the source repository, they can live here. They are still
+versioned, published, and utilized like the others (ex. Jaeger). For those, skip to
 the `If the chart has no repository of its own` section.
 
 ## 1. Prepare your application
@@ -70,7 +70,7 @@ automation workflow will look for an image tagged exactly as the release is.
 
 ### Publish your chart
 
-The Helm chart is also published from your repository. This repository only 
+The Helm chart is also published from your repository. This repository only
 pins a published version of it, so each chart version has to be published as an artifact.
 
 - **Public**, like the images.
@@ -156,12 +156,12 @@ Jaeger and OpenSearch charts and images which we do not own.
 - **Third-party images are pinned** to a version, in the chart's values.
 - **The chart's own `values.yaml` holds the defaults.** Only one more values
   file, the maturity level's, is passed at deploy time.
-- **Nothing depends on the old deployment pipeline**, such as a placeholder tag 
+- **Nothing depends on the old deployment pipeline**, such as a placeholder tag
   that Jenkins replaced or a values file that existed only in Jenkins.
 
 ## 2. Add your application here
 
-Add a directory under `apps/`. Its name is the Helm release name. 
+Add a directory under `apps/`. Its name is the Helm release name.
 Use the same name ITRB used to release the application previously.
 
 ### `app.yaml`
@@ -178,7 +178,7 @@ images:
 
 - `chart` is where your chart is published.
 - `release` is the Helm release name. It is optional and if left out the directory
-  name will be used. If ITRB already deploys the application, use the same release name. 
+  name will be used. If ITRB already deploys the application, use the same release name.
   Do not change it once the application is deployed from here without consulting ITRB.
 - `namespace` is the namespace the release is deployed to, at every maturity level.
 - `images` lists each image your application releases. `tagPath` can be left
@@ -222,7 +222,7 @@ they differ between levels on purpose.
 
 ### `README.md`
 
-Add a README but keep it short. It should only hold what someone editing values 
+Add a README but keep it short. It should only hold what someone editing values
 or deploying the application should know and cannot quickly see otherwise:
 
 - a sentence or two saying what the application is;

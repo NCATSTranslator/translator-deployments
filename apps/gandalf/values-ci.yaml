@@ -87,10 +87,10 @@ app:
           ephemeral-storage: "10Gi"
     persistentVolume:
       storageClassName: nfs-client
-      accessModes: 
+      accessModes:
         - ReadWriteMany
       size: "50Gi"
-  
+
   affinity:
     nodeAffinity:
       requiredDuringSchedulingIgnoredDuringExecution:
@@ -111,4 +111,3 @@ x_trapi:
     value: "staging"
   location:
     value: "ITRB"
-
