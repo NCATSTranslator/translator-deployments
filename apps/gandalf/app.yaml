@@ -1,0 +1,14 @@
+# Where GANDALF's chart and images are published.
+
+# The published chart. Its version is the chartVersion key in each values file.
+chart: oci://ghcr.io/ranking-agent/charts/gandalf
+
+# The Kubernetes namespace the release is deployed to, at every maturity level.
+namespace: sri
+
+# The application's own images, released with it. Third-party images (Redis,
+# busybox) are not listed; they are pinned in the chart's values.
+images:
+  - repo: ranking-agent/gandalf            # GitHub releases of this repository produce the image
+    image: ghcr.io/ranking-agent/gandalf   # where the image is published
+    tagPath: .image.gandalf.tag            # the key in the values files that holds its tag

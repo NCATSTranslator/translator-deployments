@@ -1,0 +1,257 @@
+name: Validate
+
+# On every pull request, for each application the pull request touches and at
+# each maturity level: checks that image tags are explicit, renders the pinned
+# chart with the values, checks the manifests with kubeconform, checks that
+# the application's images exist in the registry, and writes a
+# diff of the rendered manifests against the base branch to the job summary
+# and to a comment on the pull request.
+#
+# Runs on every pull request (no path filter), so it can be a required check.
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+  pull-requests: write # to post the rendered diff as a comment
+
+defaults:
+  run:
+    shell: bash # an explicit shell runs with pipefail
+
+env:
+  HELM_VERSION: v4.3.2
+  HELMFILE_VERSION: 1.8.4
+  KUBECONFORM_VERSION: v0.6.7
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Check out the base branch for comparison
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          path: .base
+
+      - uses: azure/setup-helm@v4
+        with:
+          version: ${{ env.HELM_VERSION }}
+      - name: Install helmfile and kubeconform
+        run: |
+          curl -fsSL "https://github.com/helmfile/helmfile/releases/download/v${HELMFILE_VERSION}/helmfile_${HELMFILE_VERSION}_linux_amd64.tar.gz" |
+            sudo tar -xz -C /usr/local/bin helmfile
+          curl -fsSL "https://github.com/yannh/kubeconform/releases/download/${KUBECONFORM_VERSION}/kubeconform-linux-amd64.tar.gz" |
+            sudo tar -xz -C /usr/local/bin kubeconform
+
+      - name: Find changed applications
+        id: changed
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          files=$(git diff --name-only "$BASE"...HEAD)
+          if grep -qE '^(helmfile\.yaml\.gotmpl|\.github/workflows/validate\.yaml)$' <<< "$files"; then
+            # a change to how applications are deployed or checked: validate them all
+            apps=$(ls apps)
+          else
+            apps=$(sed -n 's#^apps/\([^/]*\)/.*#\1#p' <<< "$files" | sort -u)
+          fi
+          # an application removed by this pull request has nothing left to validate
+          kept=""
+          for app in $apps; do
+            if [ -d "apps/$app" ]; then kept="$kept $app"; fi
+          done
+          echo "apps=$(echo $kept)" >> "$GITHUB_OUTPUT"
+          echo "Applications to validate: ${kept:- none}"
+
+      - name: Validate
+        env:
+          APPS: ${{ steps.changed.outputs.apps }}
+        run: |
+          failed=0
+          mkdir -p rendered
+          for app in $APPS; do
+            for level in ci test prod; do
+              echo "::group::$app / $level"
+              values="apps/$app/values-$level.yaml"
+
+              # Every image listed in app.yaml has an explicit, immutable tag.
+              count=$(yq '.images // [] | length' "apps/$app/app.yaml")
+              for ((i = 0; i < count; i++)); do
+                path=$(yq ".images[$i].tagPath // \".image.tag\"" "apps/$app/app.yaml")
+                tag=$(yq "$path // \"\"" "$values")
+                case "$tag" in
+                  "" | latest)
+                    echo "::error file=$values::$path is '$tag'; it must be a release version or a git SHA"
+                    failed=1
+                    ;;
+                esac
+              done
+
+              # The pinned chart renders with the values, and the manifests
+              # are valid Kubernetes objects. Custom resources have no bundled
+              # schema and are skipped.
+              if helmfile -e "$level" -l "app=$app" template > "rendered/$app-$level.yaml"; then
+                kubeconform -strict -ignore-missing-schemas -summary "rendered/$app-$level.yaml" || failed=1
+
+                # Every image listed in app.yaml is used by a container in
+                # the render, and the exact reference the render uses is in
+                # the registry. Third-party images are not looked up.
+                refs=$(sed -n -E "s/^[[:space:]-]*image:[[:space:]]*[\"']?([^\"'[:space:]]+)[\"']?[[:space:]]*\$/\\1/p" "rendered/$app-$level.yaml" | sort -u)
+                for ((i = 0; i < count; i++)); do
+                  image=$(yq ".images[$i].image" "apps/$app/app.yaml")
+                  used=0
+                  while read -r ref; do
+                    case "$ref" in
+                      "$image":* | "$image"@*)
+                        used=1
+                        if out=$(docker manifest inspect "$ref" 2>&1); then
+                          echo "$ref is in the registry"
+                        else
+                          echo "::error file=$values::$ref could not be found in the registry"
+                          echo "$out"
+                          failed=1
+                        fi
+                        ;;
+                    esac
+                  done <<< "$refs"
+                  if [ "$used" = 0 ]; then
+                    echo "::error file=apps/$app/app.yaml::$image is listed in app.yaml, but no container rendered at $level uses it"
+                    failed=1
+                  fi
+                done
+              else
+                echo "::error file=$values::$app did not render at $level"
+                failed=1
+              fi
+              echo "::endgroup::"
+            done
+          done
+          exit $failed
+
+      - name: Rendered diff
+        if: always() && steps.changed.outputs.apps != ''
+        env:
+          APPS: ${{ steps.changed.outputs.apps }}
+        run: |
+          {
+            echo "### Rendered changes"
+            echo
+            for app in $APPS; do
+              for level in ci test prod; do
+                new="rendered/$app-$level.yaml"
+                old="rendered/$app-$level.base.yaml"
+                # Kept for the comment step: the diff exists only where
+                # something changed, the error only where the base failed.
+                out="rendered/$app-$level.diff"
+                err="rendered/$app-$level.base.err"
+                [ -f "$new" ] || : > "$new"
+                # The base is rendered with the base's own helmfile. An
+                # application that is new in this pull request has no base
+                # and shows as all added. A base that exists but does not
+                # render is reported as such, with no diff: otherwise an empty
+                # base would look the same as a new application.
+                if [ -f .base/helmfile.yaml.gotmpl ] && [ -d ".base/apps/$app" ]; then
+                  if ! (cd .base && helmfile -e "$level" -l "app=$app" template) > "$old" 2> "$err"; then
+                    echo "**$app / $level**: the base branch did not render, so there is nothing to compare against. Last lines of the error:"
+                    echo
+                    echo '```'
+                    tail -n 20 "$err"
+                    echo '```'
+                    echo
+                    continue
+                  fi
+                  rm -f "$err"
+                else
+                  : > "$old"
+                fi
+                if diff -u --label "$app/$level (base)" --label "$app/$level (this pull request)" "$old" "$new" > "$out"; then
+                  rm -f "$out"
+                  echo "**$app / $level**: no change"
+                else
+                  echo "<details><summary><b>$app / $level</b></summary>"
+                  echo
+                  echo '```diff'
+                  head -c 100000 "$out"
+                  echo
+                  echo '```'
+                  echo "</details>"
+                fi
+                echo
+              done
+            done
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      # One comment per pull request, updated on every push. A pull request
+      # from a fork has a read-only token and gets the job summary only.
+      - name: Comment the rendered diff on the pull request
+        if: always() && steps.changed.outputs.apps != '' && github.event.pull_request.head.repo.full_name == github.repository
+        env:
+          APPS: ${{ steps.changed.outputs.apps }}
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          marker='<!-- validate-rendered-diff -->'
+          run_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          budget=60000 # a comment currently only holds 65,536 characters
+
+          {
+            echo "$marker"
+            echo "### Rendered changes"
+            echo
+            echo "What this pull request changes in the rendered manifests, compared with the base branch."
+            echo
+            echo "| Application | ci | test | prod |"
+            echo "| --- | --- | --- | --- |"
+            for app in $APPS; do
+              row="| $app |"
+              for level in ci test prod; do
+                if [ -f "rendered/$app-$level.base.err" ]; then
+                  cell="base did not render"
+                elif [ -f "rendered/$app-$level.diff" ]; then
+                  cell="**changed**"
+                else
+                  cell="no change"
+                fi
+                row="$row $cell |"
+              done
+              echo "$row"
+            done
+          } > comment.md
+
+          # Diffs go in while they fit; one that does not is named and left
+          # to the run summary.
+          for app in $APPS; do
+            for level in ci test prod; do
+              out="rendered/$app-$level.diff"
+              [ -f "$out" ] || continue
+              size=$(wc -c < "$out")
+              used=$(wc -c < comment.md)
+              {
+                echo
+                if [ $((used + size + 300)) -le "$budget" ]; then
+                  echo "<details><summary><b>$app / $level</b></summary>"
+                  echo
+                  echo '```diff'
+                  cat "$out"
+                  echo '```'
+                  echo "</details>"
+                else
+                  echo "**$app / $level**: the diff ($size bytes) does not fit in this comment; see the [run summary]($run_url)."
+                fi
+              } >> comment.md
+            done
+          done
+
+          ids=$(gh api --paginate "repos/$GITHUB_REPOSITORY/issues/$PR/comments" \
+            --jq ".[] | select(.body | startswith(\"$marker\")) | .id")
+          id=${ids%%$'\n'*}
+          if [ -n "$id" ]; then
+            gh api -X PATCH "repos/$GITHUB_REPOSITORY/issues/comments/$id" -F body=@comment.md > /dev/null
+          else
+            gh api "repos/$GITHUB_REPOSITORY/issues/$PR/comments" -F body=@comment.md > /dev/null
+          fi

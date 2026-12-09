@@ -1,0 +1,44 @@
+# One Helm release per directory under apps/, built from that application's
+# app.yaml and its values file for the chosen maturity level.
+#
+#   helmfile -e ci -l app=gandalf template   # render one application
+#   helmfile -e ci -l app=gandalf diff       # what a deploy would change
+#   helmfile -e ci -l app=gandalf apply      # deploy one application
+#   helmfile -e ci list                      # every application at ci
+#
+# Without -l app=<app>, a command acts on every application.
+#
+# The release is named by `release` in app.yaml, or after the directory when
+# that is not set. Every release carries its directory name as the `app` label.
+#
+# Adding an application needs no change here.
+
+environments:
+  ci: {}
+  test: {}
+  prod: {}
+---
+helmDefaults:
+  # Namespaces already exist, and deployers usually can't create them.
+  createNamespace: false
+
+releases:
+{{- range $entry := readDirEntries "apps" }}
+{{- if $entry.IsDir }}
+{{- $app := $entry.Name }}
+{{- $metaFile := printf "apps/%s/app.yaml" $app }}
+{{- $meta := readFile $metaFile | fromYaml }}
+{{- $valuesFile := printf "apps/%s/values-%s.yaml" $app $.Environment.Name }}
+{{- $values := readFile $valuesFile | fromYaml }}
+  - name: {{ $meta | get "release" $app }}
+    labels:
+      app: {{ $app }}
+    {{- if hasKey $meta "namespace" }}
+    namespace: {{ $meta.namespace }}
+    {{- end }}
+    chart: {{ $meta | get "chart" "" | required (printf "%s: chart is not set" $metaFile) }}
+    version: {{ $values | get "chartVersion" "" | required (printf "%s: chartVersion is not set" $valuesFile) | quote }}
+    values:
+      - {{ $valuesFile }}
+{{- end }}
+{{- end }}

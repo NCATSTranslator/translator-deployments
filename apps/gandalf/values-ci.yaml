@@ -1,0 +1,113 @@
+chartVersion: "0.2.0"
+
+# This is a YAML-formatted file.
+# Declare variables to be passed into your templates.
+
+replicaCount: 1
+
+image:
+  gandalf:
+    repository: ghcr.io/ranking-agent/gandalf
+    tag: "2.3.1"
+    pullPolicy: Always
+
+ingress:
+  enabled: true
+  class: alb
+  pathType: ImplementationSpecific
+  path: /*
+  gandalf:
+    host: tier0-dogpark.ci.transltr.io
+    annotations:
+      kubernetes.io/ingress.class: alb
+      alb.ingress.kubernetes.io/scheme: internet-facing
+      alb.ingress.kubernetes.io/group.name: tier0-dogpark
+      alb.ingress.kubernetes.io/security-groups: translator-ci-alb-http-sg
+      alb.ingress.kubernetes.io/target-type: ip
+      alb.ingress.kubernetes.io/ssl-policy: ELBSecurityPolicy-TLS-1-2-Ext-2018-06
+      alb.ingress.kubernetes.io/listen-ports: '[{"HTTP": 80}, {"HTTPS":443}]'
+      alb.ingress.kubernetes.io/actions.ssl-redirect: '{"Type": "redirect", "RedirectConfig": { "Protocol": "HTTPS", "Port": "443", "StatusCode": "HTTP_301"}}'
+      alb.ingress.kubernetes.io/success-codes: '200'
+      alb.ingress.kubernetes.io/healthcheck-path: '/health'
+      alb.ingress.kubernetes.io/load-balancer-attributes: idle_timeout.timeout_seconds=1800
+      alb.ingress.kubernetes.io/tags: Name=tier0-dogpark.ci.transltr.io,environment=ci,program=translator,project=translator,org=ncats,app-group=sri,access-team=ncats-devops
+      external-dns.alpha.kubernetes.io/hostname: tier0-dogpark.ci.transltr.io
+  tls:
+    enabled: true
+
+app:
+  public_url: https://tier0-dogpark.ci.transltr.io
+  otel:
+    enabled: true
+    jaegerHost: "http://jaeger-otel-collector"
+  gandalf:
+    num_workers: 2
+    service:
+      port: 6429
+      type: ClusterIP
+    resources:
+      requests:
+        cpu: "2000m"
+        memory: "5Gi"
+      limits:
+        cpu: "2000m"
+        memory: "5Gi"
+    autoscaling:
+      enabled: false
+      replicaCount: 1
+    sharedData:
+      mountPath: "/data"
+      graphDir: "gandalf_mmap_v1.0.2_v2.2.1"
+    loader:
+      backoffLimit: 1
+      ttlSecondsAfterFinished: 600
+      image:
+        repository: busybox
+        tag: "1.36"
+        pullPolicy: IfNotPresent
+      sources:
+        - "https://stars.renci.org/var/translator/gandalf/gandalf_v2.2.1_translatorkg_v1.0.2.tar.gz"
+
+      # Skip download if data already exists and source URLs haven't changed
+      skipIfExists: true
+
+      # Optional shell command to run after all downloads complete
+      # Runs inside the init container with the data volume mounted
+      postDownloadCommand: "ls -lh /data/gandalf_mmap_v1.0.2_v2.2.1"
+
+      # Resources for the init container (downloads can be memory-light)
+      resources:
+        requests:
+          cpu: "1000m"
+          memory: "5Gi"
+          ephemeral-storage: "10Gi"
+        limits:
+          cpu: "2"
+          memory: "6Gi"
+          ephemeral-storage: "10Gi"
+    persistentVolume:
+      storageClassName: nfs-client
+      accessModes:
+        - ReadWriteMany
+      size: "50Gi"
+
+  affinity:
+    nodeAffinity:
+      requiredDuringSchedulingIgnoredDuringExecution:
+        nodeSelectorTerms:
+        - matchExpressions:
+          - key: application
+            operator: In
+            values:
+            - "sri1"
+  tolerations:
+    - key: "transltr"
+      value: "sri1"
+      operator: "Equal"
+      effect: "NoSchedule"
+
+x_trapi:
+  maturity:
+    value: "staging"
+  location:
+    value: "ITRB"
