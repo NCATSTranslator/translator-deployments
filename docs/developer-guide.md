@@ -108,7 +108,7 @@ jobs:
 The chart is then usable at `oci://ghcr.io/<owner>/charts/<chart name>`.
 
 ```bash
-helm show chart oci://ghcr.io/ranking-agent/charts/gandalf --version 0.2.0
+helm show chart oci://ghcr.io/ranking-agent/charts/gandalf --version 0.3.0
 ```
 
 ### If the chart has no repository of its own
