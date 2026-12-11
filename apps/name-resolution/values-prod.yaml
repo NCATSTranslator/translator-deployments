@@ -1,0 +1,14 @@
+chartVersion: "0.1.0"
+
+image:
+  tag: "0.1.0"
+
+ingress:
+  enabled: true
+  host: namelookup-es.transltr.io
+
+ncats:
+  labels:
+    gov.nih.ncats.appentry: namelookup-es.transltr.io
+    gov.nih.ncats.appconn1host: elasticsearch.es-core-components.svc.cluster.local
+    gov.nih.ncats.appconn1port: "9200"
